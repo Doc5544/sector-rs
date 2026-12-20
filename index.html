@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sector RS Board</title>
+<meta name="claude:search" content="Relative strength dashboard for Indian NSE sectoral and thematic indices against the Nifty 500, with a drill-down ranking of each sector’s F&amp;O stocks against that sector. Load a prices.json file made by the companion Python script. Heat table, quadrant (RRG-style) map with trails. Similar to a sector rotation or RRG screener.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2f4f8;--card:#fff;--ink:#14213a;--mute:#5d6b85;--line:#dde3ee;--pos:#0a8f5b;--neg:#c93a3a;--lead:#0a8f5b;--weak:#c77b0a;--lag:#c93a3a;--imp:#1f6fd1;--sel:#e6eefc;--r1:46,160,110;--r2:210,70,70;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1626;--card:#16213a;--ink:#e6ecf8;--mute:#92a1bd;--line:#26345a;--pos:#41d397;--neg:#ff7b7b;--lead:#41d397;--weak:#f2b14d;--lag:#ff7b7b;--imp:#6ea8ff;--sel:#1f3157;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1626;--card:#16213a;--ink:#e6ecf8;--mute:#92a1bd;--line:#26345a;--pos:#41d397;--neg:#ff7b7b;--lead:#41d397;--weak:#f2b14d;--lag:#ff7b7b;--imp:#6ea8ff;--sel:#1f3157;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--card)}
+h1{font-size:18px;margin:0;font-weight:600;letter-spacing:-.01em}
+.sub{color:var(--mute);font-size:12.5px}
+.ctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:auto}
+select,button,label.btn{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+button.pri,label.pri{background:var(--imp);color:#fff;border-color:var(--imp)}
+button:focus-visible,select:focus-visible,label.btn:focus-within,tr[tabindex]:focus-visible{outline:2px solid var(--imp);outline-offset:1px}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;padding:14px 18px}
+@media(max-width:980px){main{grid-template-columns:1fr}}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;min-width:0}
+section>h2{font-size:14px;margin:0;padding:11px 14px;border-bottom:1px solid var(--line);font-weight:600;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sc{overflow-x:auto}
+table{border-collapse:collapse;width:100%;white-space:nowrap}
+th,td{padding:6px 9px;text-align:right;border-bottom:1px solid var(--line)}
+th{font-weight:500;color:var(--mute);font-size:12px;position:sticky;top:0;background:var(--card)}
+th:nth-child(2),td:nth-child(2){text-align:left}
+tr[data-i]{cursor:pointer}tr[data-i].on{background:var(--sel)}
+td.q{text-align:left;font-weight:500}
+.LEADING{color:var(--lead)}.WEAKENING{color:var(--weak)}.LAGGING{color:var(--lag)}.IMPROVING{color:var(--imp)}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.tabs{margin-left:auto;display:flex;gap:4px}.tabs button{padding:3px 9px;font-size:12.5px}.tabs button.on{background:var(--imp);color:#fff;border-color:var(--imp)}
+#empty{padding:34px 22px;max-width:640px;margin:30px auto;text-align:left}
+#empty h2{border:0;padding:0 0 8px;font-size:17px}
+code{background:var(--bg);padding:2px 6px;border-radius:4px;font-size:12.5px}
+svg{display:block;width:100%;height:auto}
+.note{padding:9px 14px;color:var(--mute);font-size:12px}
+#right{display:flex;flex-direction:column;gap:14px;min-width:0}
+</style></head><body>
+<header>
+ <div><h1>Sector RS Board</h1><div class="sub" id="meta">No data loaded</div></div>
+ <div class="ctl">
+  <label class="sub" for="per">Rank by</label>
+  <select id="per"><option>20</option><option selected>50</option><option>100</option><option>200</option></select>
+  <label class="btn pri">Load prices.json<input id="file" type="file" accept=".json,application/json" hidden></label>
+ </div>
+</header>
+<div id="empty" hidden style="background:var(--card);border:1px solid var(--line);border-radius:8px">
+ <h2>No price data yet</h2>
+ <p>Prices update by themselves every weekday evening. If this is a new setup, open the <b>Actions</b> tab of your GitHub repository, choose <b>Update prices</b> and press <b>Run workflow</b>. Refresh this page about two minutes later.</p>
+ <p class="sub">You can also load a prices.json file by hand with the button above.</p>
+</div>
+<main id="app" hidden>
+ <section><h2>Sectors vs Nifty 500 <span class="sub" id="sh"></span></h2><div class="sc"><table id="st"></table></div></section>
+ <div id="right">
+  <section><h2 id="dt">Stocks</h2><div class="sc"><table id="kt"></table></div></section>
+  <section><h2>Quadrant map <div class="tabs"><button id="vs" class="on">Sectors</button><button id="vk">Selected sector’s stocks</button></div></h2><div id="rrg"></div><div class="note">X: relative strength vs its 50-day average. Y: how fast that is changing over 10 sessions. Lines trace the last 5 points, 3 sessions apart.</div></section>
+ </div>
+</main>
+<script>
+const U=[{"k":"auto","t":"Nifty Auto","s":["ASHOKLEY","BAJAJ-AUTO","BHARATFORG","BOSCHLTD","EICHERMOT","HEROMOTOCO","M&M","MARUTI","MOTHERSON","SONACOMS","TIINDIA","TMPV","TVSMOTOR","UNOMINDA"]},{"k":"bank","t":"Nifty Bank","s":["AUBANK","AXISBANK","BANKBARODA","CANBK","FEDERALBNK","HDFCBANK","ICICIBANK","IDFCFIRSTB","INDUSINDBK","KOTAKBANK","PNB","SBIN"]},{"k":"financial_services","t":"Nifty Financial Services","s":["AXISBANK","BAJAJFINSV","BAJFINANCE","BSE","CHOLAFIN","HDFCAMC","HDFCBANK","HDFCLIFE","ICICIBANK","ICICIGI","JIOFIN","KOTAKBANK","MUTHOOTFIN","PFC","RECLTD","SBICARD","SBILIFE","SBIN","SHRIRAMFIN"]},{"k":"fmcg","t":"Nifty FMCG","s":["BRITANNIA","COLPAL","DABUR","GODREJCP","HINDUNILVR","ITC","MARICO","NESTLEIND","PATANJALI","RADICO","TATACONSUM","UNITDSPR","VBL"]},{"k":"it","t":"Nifty IT","s":["COFORGE","HCLTECH","INFY","LTM","MPHASIS","OFSS","PERSISTENT","TCS","TECHM","WIPRO"]},{"k":"metal","t":"Nifty Metal","s":["ADANIENT","APLAPOLLO","HINDALCO","HINDZINC","JINDALSTEL","JSWSTEEL","NATIONALUM","NMDC","SAIL","TATASTEEL","VEDL"]},{"k":"pharma","t":"Nifty Pharma","s":["ALKEM","AUROPHARMA","BIOCON","CIPLA","DIVISLAB","DRREDDY","GLENMARK","LAURUSLABS","LUPIN","MANKIND","SUNPHARMA","TORNTPHARM","ZYDUSLIFE"]},{"k":"private_bank","t":"Nifty Private Bank","s":["AXISBANK","BANDHANBNK","FEDERALBNK","HDFCBANK","ICICIBANK","IDFCFIRSTB","INDUSINDBK","KOTAKBANK","RBLBANK","YESBANK"]},{"k":"psu_bank","t":"Nifty PSU Bank","s":["BANKBARODA","BANKINDIA","CANBK","INDIANB","MAHABANK","PNB","SBIN","UNIONBANK"]},{"k":"realty","t":"Nifty Realty","s":["DLF","GODREJPROP","LODHA","OBEROIRLTY","PHOENIXLTD","PRESTIGE"]},{"k":"consumer_durables","t":"Nifty Consumer Durables","s":["AMBER","BLUESTARCO","CROMPTON","DIXON","HAVELLS","KALYANKJIL","PGEL","POLYCAB","TITAN","VOLTAS"]},{"k":"oil_and_gas","t":"Nifty Oil & Gas","s":["BPCL","GAIL","HINDPETRO","IOC","OIL","ONGC","PETRONET","RELIANCE"]},{"k":"healthcare","t":"Nifty Healthcare","s":["ALKEM","APOLLOHOSP","AUROPHARMA","BIOCON","CIPLA","DIVISLAB","DRREDDY","FORTIS","GLENMARK","LAURUSLABS","LUPIN","MANKIND","MAXHEALTH","SUNPHARMA","TORNTPHARM","ZYDUSLIFE"]},{"k":"infrastructure","t":"Nifty Infrastructure","s":["ADANIPORTS","AMBUJACEM","BHARTIARTL","BHEL","CONCOR","DLF","GAIL","GMRAIRPORT","INDIGO","INDUSTOWER","LT","NTPC","POWERGRID","RELIANCE","SHREECEM","TATAPOWER","ULTRACEMCO"]},{"k":"energy","t":"Nifty Energy","s":["ABB","ADANIENSOL","ADANIGREEN","ADANIPOWER","BHEL","BPCL","CGPOWER","COALINDIA","GAIL","GVT&D","HINDPETRO","IOC","JSWENERGY","NHPC","NTPC","OIL","ONGC","POWERGRID","RELIANCE","SUZLON","TATAPOWER"]},{"k":"commodities","t":"Nifty Commodities","s":["AMBUJACEM","BPCL","COALINDIA","GAIL","GRASIM","HINDALCO","HINDPETRO","HINDZINC","IOC","JINDALSTEL","JSWSTEEL","NATIONALUM","NMDC","NTPC","OIL","ONGC","PETRONET","POWERGRID","RELIANCE","SAIL","SHREECEM","TATAPOWER","TATASTEEL","ULTRACEMCO","UPL","VEDL"]},{"k":"housing","t":"Nifty Housing","s":["AMBUJACEM","ASIANPAINT","ASTRAL","BLUESTARCO","DLF","GODREJPROP","HAVELLS","HDFCBANK","ICICIBANK","KEI","LICHSGFIN","LODHA","OBEROIRLTY","PHOENIXLTD","PIDILITIND","PNBHOUSING","POLYCAB","PRESTIGE","SBIN","SHREECEM","SUPREMEIND","ULTRACEMCO","VOLTAS"]},{"k":"india_consumption","t":"Nifty India Consumption","s":["ASIANPAINT","BAJAJ-AUTO","BHARTIARTL","BRITANNIA","COLPAL","DABUR","DMART","EICHERMOT","ETERNAL","GODREJCP","HAVELLS","HEROMOTOCO","HINDUNILVR","INDHOTEL","INDIGO","ITC","JUBLFOOD","M&M","MARICO","MARUTI","NESTLEIND","TATACONSUM","TITAN","TRENT","TVSMOTOR","UNITDSPR","VBL","VOLTAS"]},{"k":"mnc","t":"Nifty MNC","s":["ABB","AMBUJACEM","BOSCHLTD","COLPAL","CUMMINSIND","ENRIN","GODFRYPHLP","GVT&D","HINDUNILVR","HYUNDAI","MARUTI","NESTLEIND","OFSS","POWERINDIA","SIEMENS","UNITDSPR"]},{"k":"pse","t":"Nifty PSE","s":["BEL","BHEL","BPCL","COALINDIA","GAIL","HAL","HINDPETRO","IOC","IRFC","NHPC","NMDC","NTPC","OIL","ONGC","PFC","POWERGRID","RECLTD","SAIL"]},{"k":"cpse","t":"Nifty CPSE","s":["BEL","COALINDIA","COCHINSHIP","IOC","MAZDOCK","NBCC","NHPC","NMDC","NTPC","OIL","ONGC","POWERGRID"]},{"k":"india_defence","t":"Nifty India Defence","s":["BDL","BEL","BHARATFORG","COCHINSHIP","DATAPATTNS","HAL","MAZDOCK","SOLARINDS"]}];
+const MOM=5,TREND=50,RL=10,TS=3,TC=5;
+let D=null,period=50,sel=0,view="s";
+const $=id=>document.getElementById(id);
+const f=(v,d=2)=>v==null||isNaN(v)?"—":v.toFixed(d);
+const cls=v=>isNaN(v)?"":v>0?"pos":v<0?"neg":"";
+const heat=v=>isNaN(v)?"transparent":`rgba(${v>0?"var(--r1)":"var(--r2)"},${Math.min(.42,Math.abs(v)/35)})`;
+const quad=(x,y)=>isNaN(x)||isNaN(y)?"NO DATA":x>100?(y>100?"LEADING":"WEAKENING"):(y>100?"IMPROVING":"LAGGING");
+const ser=k=>D.close[k]||null;
+function rel(a,b){return a.map((v,i)=>v>0&&b[i]>0?v/b[i]:NaN)}
+function pf(r,i,p){const a=r[i],z=r[i-p];return a>0&&z>0?100*(a/z-1):NaN}
+function xAt(r,i){let t=0;for(let k=0;k<TREND;k++){const z=r[i-k];if(!(z>0))return NaN;t+=z}return 100*r[i]/(t/TREND)}
+function met(s,b){
+ const r=rel(s,b),T=r.length-1,P={20:pf(r,T,20),50:pf(r,T,50),100:pf(r,T,100),200:pf(r,T,200)};
+ const sl=P[period],old=pf(r,T-MOM,period),pt=k=>{const x=xAt(r,T-k);return{x,y:100*x/xAt(r,T-k-RL)}};
+ const trail=[];for(let k=0;k<TC;k++)trail.push(pt(k*TS));
+ const c=trail[0];return{P,sl,mom:sl-old,x:c.x,y:c.y,q:quad(c.x,c.y),trail}}
+function sectors(){
+ const B=ser("B");return U.map((u,i)=>{const s=ser("I:"+u.k);const m=s?met(s,B):{P:{},sl:NaN,mom:NaN,trail:[],q:"NO DATA"};
+  const st=stocks(i);const ok=st.filter(z=>!isNaN(z.sl));
+  return{i,name:u.t,proxy:(D.proxy||[]).includes(u.k),...m,lead:ok[0],lag:ok[ok.length-1],n:u.s.length}})}
+function stocks(i){
+ const u=U[i],b=ser("I:"+u.k);if(!b)return[];
+ const out=u.s.map(sym=>{const s=ser("S:"+sym);return s?{name:sym,...met(s,b)}:{name:sym,P:{},sl:NaN,mom:NaN,trail:[],q:"NO DATA"}});
+ return out.sort((a,b)=>(isNaN(b.sl)?-1e9:b.sl)-(isNaN(a.sl)?-1e9:a.sl))}
+const pc=(P)=>[20,50,100,200].map(p=>`<td style="background:${heat(P[p])}" class="${cls(P[p])}">${f(P[p])}%</td>`).join("");
+function render(){
+ const S=sectors().sort((a,b)=>(isNaN(b.sl)?-1e9:b.sl)-(isNaN(a.sl)?-1e9:a.sl));
+ $("sh").textContent=`ranked by ${period}D`;
+ $("st").innerHTML=`<tr><th>#</th><th>Sector</th><th>20D</th><th>50D</th><th>100D</th><th>200D</th><th>Mom</th><th>Status</th><th>Strongest stock</th><th>Weakest stock</th></tr>`+
+ S.map((s,r)=>`<tr data-i="${s.i}" tabindex="0" class="${s.i===sel?"on":""}"><td>${r+1}</td><td>${s.name}${s.proxy?" *":""}</td>${pc(s.P)}<td class="${cls(s.mom)}">${f(s.mom)}</td><td class="q ${s.q}">${s.q}</td><td>${s.lead?s.lead.name+" "+f(s.lead.sl,1)+"%":"—"}</td><td>${s.lag&&s.lag!==s.lead?s.lag.name+" "+f(s.lag.sl,1)+"%":"—"}</td></tr>`).join("");
+ const K=stocks(sel);$("dt").textContent=`${U[sel].t}: ${U[sel].s.length} F&O stocks vs the sector index`;
+ $("kt").innerHTML=`<tr><th>#</th><th>Stock</th><th>20D</th><th>50D</th><th>100D</th><th>200D</th><th>Mom</th><th>Status</th></tr>`+
+ K.map((s,r)=>`<tr><td>${r+1}</td><td>${s.name}</td>${pc(s.P)}<td class="${cls(s.mom)}">${f(s.mom)}</td><td class="q ${s.q}">${s.q}</td></tr>`).join("");
+ map(view==="s"?S:K)}
+function map(items){
+ const pts=items.filter(z=>z.trail.length&&!isNaN(z.trail[0].x)&&!isNaN(z.trail[0].y));
+ let sx=1,sy=1;pts.forEach(z=>z.trail.forEach(p=>{if(!isNaN(p.x)&&!isNaN(p.y)){sx=Math.max(sx,Math.abs(p.x-100)*1.1);sy=Math.max(sy,Math.abs(p.y-100)*1.1)}}));
+ const W=420,H=420,m=26,X=x=>m+(W-2*m)*(x-100+sx)/(2*sx),Y=y=>m+(H-2*m)*(1-(y-100+sy)/(2*sy));
+ const h=W/2,q=(x,y,c,t)=>`<rect x="${x}" y="${y}" width="${h-m/2}" height="${h-m/2}" fill="var(${c})" opacity=".13"/><text x="${x===m?m+6:W-m-6}" y="${y===m?m+15:H-m-8}" text-anchor="${x===m?"start":"end"}" font-size="11" fill="var(${c})">${t}</text>`;
+ let g=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Quadrant map">`+q(m,m,"--imp","Improving")+q(h+m/2-m/2+1,m,"--lead","Leading")+q(m,h+1,"--lag","Lagging")+q(h+1,h+1,"--weak","Weakening");
+ g+=`<line x1="${X(100)}" x2="${X(100)}" y1="${m}" y2="${H-m}" stroke="var(--mute)" opacity=".5"/><line y1="${Y(100)}" y2="${Y(100)}" x1="${m}" x2="${W-m}" stroke="var(--mute)" opacity=".5"/>`;
+ pts.forEach(z=>{const c=`var(--${{LEADING:"lead",WEAKENING:"weak",LAGGING:"lag",IMPROVING:"imp"}[z.q]||"mute"})`;
+  const tp=z.trail.filter(p=>!isNaN(p.x)&&!isNaN(p.y));
+  g+=`<polyline points="${tp.map(p=>X(p.x).toFixed(1)+","+Y(p.y).toFixed(1)).join(" ")}" fill="none" stroke="${c}" stroke-width="1.4" opacity=".55"/><circle cx="${X(tp[0].x)}" cy="${Y(tp[0].y)}" r="4" fill="${c}"/><text x="${X(tp[0].x)+6}" y="${Y(tp[0].y)+3}" font-size="9.5" fill="var(--ink)">${z.name.replace("Nifty ","")}</text>`});
+ $("rrg").innerHTML=g+"</svg>"}
+function load(o,save){
+ if(!o||!o.dates||!o.close||!o.close.B)throw new Error("This doesn’t look like a prices.json from fetch_prices.py (missing dates or benchmark).");
+ D=o;$("empty").hidden=true;$("app").hidden=false;
+ $("meta").textContent=`Data to ${o.dates[o.dates.length-1]} · ${o.dates.length} sessions · vs Nifty 500`+((o.proxy||[]).length?` · * sector index built from its stocks`:"");
+ if(save)try{localStorage.setItem("sectorRS",JSON.stringify(o))}catch(e){}
+ render()}
+$("file").onchange=e=>{const fl=e.target.files[0];if(!fl)return;const r=new FileReader();r.onload=()=>{try{load(JSON.parse(r.result),true)}catch(err){alert(err.message)}};r.readAsText(fl)};
+$("per").onchange=e=>{period=+e.target.value;if(D)render()};
+$("st").onclick=e=>{const t=e.target.closest("tr[data-i]");if(t){sel=+t.dataset.i;render()}};
+$("st").onkeydown=e=>{if(e.key==="Enter"){const t=e.target.closest("tr[data-i]");if(t){sel=+t.dataset.i;render()}}};
+$("vs").onclick=()=>{view="s";$("vs").className="on";$("vk").className="";render()};
+$("vk").onclick=()=>{view="k";$("vk").className="on";$("vs").className="";render()};
+function fallback(){let saved=null;try{saved=JSON.parse(localStorage.getItem("sectorRS")||"null")}catch(e){}
+ if(saved)try{load(saved,false)}catch(e){$("empty").hidden=false}else $("empty").hidden=false}
+fetch("prices.json?v="+Date.now()).then(r=>{if(!r.ok)throw 0;return r.json()}).then(o=>load(o,false)).catch(fallback);
+</script></body></html>
